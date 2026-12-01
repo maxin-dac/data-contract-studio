@@ -6,7 +6,7 @@ from typing import Any, Iterable
 import pandas as pd
 import streamlit as st
 
-from .i18n import t
+from i18n.catalog import t
 
 
 _WARN_SVG = (

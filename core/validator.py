@@ -248,15 +248,37 @@ def validate_dataframe(df: pd.DataFrame, contract: dict[str, Any]) -> Validation
         values = series[~null_mask]
 
         if "minimum" in constraints or "maximum" in constraints:
-            numeric = pd.to_numeric(values, errors="coerce")
-            parseable = numeric.notna()
-            bad = pd.Series(False, index=values.index)
+            if expected_type in {"date", "datetime"}:
+                # Date/datetime bounds arrive as ISO strings (e.g.
+                # '2024-01-01T00:00:00') that float() cannot parse - compare
+                # values and bounds as timestamps instead.
+                parsed = pd.to_datetime(values, errors="coerce")
+                parseable = parsed.notna()
+                bad = pd.Series(False, index=values.index)
 
-            if "minimum" in constraints:
-                bad = bad | (parseable & (numeric < float(constraints["minimum"])))
+                if "minimum" in constraints:
+                    min_ts = pd.to_datetime(
+                        str(constraints["minimum"]), errors="coerce"
+                    )
+                    if min_ts is not pd.NaT:
+                        bad = bad | (parseable & (parsed < min_ts))
 
-            if "maximum" in constraints:
-                bad = bad | (parseable & (numeric > float(constraints["maximum"])))
+                if "maximum" in constraints:
+                    max_ts = pd.to_datetime(
+                        str(constraints["maximum"]), errors="coerce"
+                    )
+                    if max_ts is not pd.NaT:
+                        bad = bad | (parseable & (parsed > max_ts))
+            else:
+                numeric = pd.to_numeric(values, errors="coerce")
+                parseable = numeric.notna()
+                bad = pd.Series(False, index=values.index)
+
+                if "minimum" in constraints:
+                    bad = bad | (parseable & (numeric < float(constraints["minimum"])))
+
+                if "maximum" in constraints:
+                    bad = bad | (parseable & (numeric > float(constraints["maximum"])))
 
             count = int(bad.sum())
             if count:
@@ -317,18 +339,35 @@ def validate_dataframe(df: pd.DataFrame, contract: dict[str, Any]) -> Validation
             pattern = constraints["pattern"]
             regex = PATTERNS.get(pattern)
             if regex is None:
-                try:
-                    regex = re.compile(pattern)
-                except re.error:
+                if isinstance(pattern, str) and re.fullmatch(r"[A-Za-z0-9_]+", pattern):
+                    # Plain identifier (e.g. a typo like 'email_address' instead
+                    # of 'email'): compiling it as a literal regex would
+                    # silently match the literal text and produce nonsense
+                    # violations - warn and skip the check instead.
                     _add_result(
                         results,
                         rule_id=f"pattern:{col_name}",
                         column=col_name,
                         rule_type="pattern",
                         status="warning",
-                        message=f"Invalid regex pattern for column '{col_name}': {pattern}",
+                        message=(
+                            f"Unknown pattern name '{pattern}' for column "
+                            f"'{col_name}' - treated as literal, skipped"
+                        ),
                     )
-                    regex = None
+                else:
+                    try:
+                        regex = re.compile(pattern)
+                    except re.error:
+                        _add_result(
+                            results,
+                            rule_id=f"pattern:{col_name}",
+                            column=col_name,
+                            rule_type="pattern",
+                            status="warning",
+                            message=f"Invalid regex pattern for column '{col_name}': {pattern}",
+                        )
+                        regex = None
 
             if regex is not None:
                 strings = values.astype(str)
@@ -399,6 +438,23 @@ def validate_dataframe(df: pd.DataFrame, contract: dict[str, Any]) -> Validation
                 rule_type="referential",
                 status="fail",
                 message=f"Referential constraint {idx} targets missing column '{col_name}'",
+            )
+            continue
+
+        if not reference:
+            # An empty reference list would mark every non-null value as a
+            # violation (100% false failure) - treat it as an incomplete
+            # constraint and skip with a warning instead.
+            _add_result(
+                results,
+                rule_id=f"referential:{idx}:{col_name}",
+                column=col_name,
+                rule_type="referential",
+                status="warning",
+                message=(
+                    f"Column '{col_name}' referential constraint: "
+                    f"reference list is empty - constraint skipped"
+                ),
             )
             continue
 

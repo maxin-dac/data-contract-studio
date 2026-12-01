@@ -32,7 +32,8 @@ from ui.components import (
     section,
     warn_box,
 )
-from ui.i18n import format_warning, t
+from i18n.catalog import t
+from i18n.helpers import format_warning
 from ui.nav import render_topbar
 from ui.theme import load_css
 

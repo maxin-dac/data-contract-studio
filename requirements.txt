@@ -1,4 +1,4 @@
-streamlit>=1.40.0
+streamlit>=1.44
 pandas>=2.2.0
 pyyaml>=6.0.2
 pandera>=0.20.0

@@ -172,6 +172,11 @@ def profile_dataframe(
         pattern_match = detect_pattern(non_null)
         dtype = _infer_dtype(non_null, pattern_match.name)
 
+        # yes/no/true/false string columns should surface as a boolean logical
+        # type; 0/1 integer columns intentionally keep the integer dtype.
+        if pattern_match.name == "boolean_like" and dtype == "string":
+            dtype = "boolean"
+
         nullable = null_rate > 0
         unique_candidate = rows > 0 and null_rate == 0 and distinct == rows
 
