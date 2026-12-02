@@ -32,7 +32,8 @@ from ui.components import (
     section,
     warn_box,
 )
-from ui.i18n import format_warning, t
+from i18n.catalog import t
+from i18n.helpers import format_warning
 from ui.nav import render_topbar
 from ui.theme import load_css
 
@@ -217,8 +218,14 @@ def page_import() -> None:
     up = st.file_uploader(t("imp_upload", lang), type=["csv"], key="uploader")
 
     if up is not None:
-        df, truncated, enc, delim = read_csv_bytes(up.getvalue(), max_rows=int(max_rows), sep=sep_value, encoding=enc_value)
-        load_df(df, up.name, truncated, enc, delim)
+        # re-ingest only on a new file or new read options: an ordinary rerun
+        # must not wipe the contract / validation state
+        upload_id = getattr(up, "file_id", None) or (up.name, up.size)
+        full_id = (upload_id, int(max_rows), sep_value, enc_value)
+        if st.session_state.get("_upload_id") != full_id:
+            df, truncated, enc, delim = read_csv_bytes(up.getvalue(), max_rows=int(max_rows), sep=sep_value, encoding=enc_value)
+            load_df(df, up.name, truncated, enc, delim)
+            st.session_state["_upload_id"] = full_id
 
     if s.df is not None:
         meta = s.get("_meta", {})
@@ -291,6 +298,7 @@ def page_import() -> None:
                 st.session_state.warnings = []
                 clean_prefixes("opt_", "contract_", "valid_")
                 clear_session()
+                st.session_state["_upload_id"] = None  # let the attached file re-ingest
                 st.rerun()
 
         if s.profile is not None:

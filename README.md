@@ -42,10 +42,21 @@ Data Contract Studio is an application that profiles a CSV dataset, generates a 
 
 ## Run locally
 
+Prerequisites: **Git** and **Python 3.11+**.
+
+1. Clone the repository and move into the project directory:
+
+```bash
+git clone https://github.com/maxin-dac/data-contract-studio.git
+cd data-contract-studio
+```
+
+2. Create a virtual environment, install dependencies, and run the application:
+
 On Windows PowerShell:
 
 ```powershell
-py -3.11 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 streamlit run app.py
@@ -55,12 +66,14 @@ On macOS or Linux:
 
 ```bash
 python3 -m venv .venv
-. .venv/bin/activate
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Run the test suite before committing:
+The application will open in your browser at `http://localhost:8501`.
+
+3. Verify the installation by running the test suite (optional):
 
 ```bash
 python -m pytest -q
